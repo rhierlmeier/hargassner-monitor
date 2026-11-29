@@ -118,6 +118,10 @@ The application publishes the status values of the Hargassner heating system. It
 | `stromRaumaustragung`   | Strom Raumaustragung       | float    | A        |
 | `stromAscheaustragung`  | Strom Ascheaustragung      | float    | A        |
 | `stromEinschub`         | Strom Einschub             | float    | A        |
+| `o2Soll`                | O2-Sollwert                | float    | %        |
+| `BoilerTemperature2SM`  | Boilertemperatur 2         | float    | °C       |
+| `pufferTemperaturUnten` | Puffertemperatur unten     | integer  | °C       |
+| `pufferTemperaturOben`  | Puffertemperatur oben      | integer  | °C       |
 
 #### Heizkreis 1
 

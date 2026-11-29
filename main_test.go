@@ -248,9 +248,9 @@ func registerAllForTest() {
 func TestHADiscoveryEntities(t *testing.T) {
 	registerAllForTest()
 
-	// 24 process values, 3 Kessel, 4 Störung, 1 Meldung
-	if len(haEntities) != 32 {
-		t.Fatalf("expected 32 properties, got %d", len(haEntities))
+	// 22 process values, 3 Kessel, 4 Störung, 1 Meldung
+	if len(haEntities) != 30 {
+		t.Fatalf("expected 30 properties, got %d", len(haEntities))
 	}
 	for key := range haOverrides {
 		if _, ok := haEntities[key]; !ok {
@@ -362,8 +362,12 @@ func TestHADiscoveryMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != len(haEntities) {
-		t.Fatalf("expected one message per property, got %d", len(messages))
+	if len(messages) != len(haEntities)+len(retiredProperties) {
+		t.Fatalf("expected one message per property and retired property, got %d", len(messages))
+	}
+	// retired: empty payload removes the entity of an earlier version
+	if payload, ok := messages["homeassistant/sensor/hargassner/prozesswerte_unterdruckAktuell/config"]; !ok || payload != "" {
+		t.Errorf("retired property: %q %v", payload, ok)
 	}
 	payload := messages["homeassistant/sensor/hargassner/prozesswerte_aussenTemperaturAktuell/config"]
 	var c haConfig
@@ -373,5 +377,39 @@ func TestHADiscoveryMessages(t *testing.T) {
 	// not selected: empty payload removes an earlier discovered entity
 	if payload, ok := messages["homeassistant/sensor/hargassner/prozesswerte_kesselTemperatur/config"]; !ok || payload != "" {
 		t.Errorf("unselected property: %q %v", payload, ok)
+	}
+}
+
+// A pm record as recorded on SMS V5.0i firmware (issue #69); field 45 was
+// changed from 0.7 to 0.6 to tell it from field 44.
+const recordedPM = "pm 82 1 7.6 79 181 1.7 1.3 58.3 50.8 59.6 50.9 67 54 67 78 0.0 0.0 0.0 0 140.0 140.0 0.0 0.0 47 140 140 140.0 140.0 0.0 0.0 140 140 23 140 100 100 100 100 100 100 65 73 14 0.7 0.6 0.0 8.9 0.00 0.00 0.0 0.00 305 1129 0 ff1 1 0 0 0"
+
+func TestParseStatusRecordMapping(t *testing.T) {
+	r := newEmptyStatusRecord()
+	registerStatusRecord(r)
+	if err := parseStatusRecord(strings.Fields(recordedPM), r); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name     string
+		property *homie.Property
+		want     string
+	}{
+		{"O2", r.O2InExhaustGas.HomieProperty, "7.6"},
+		{"Boiler 2", r.BoilerTemperature2SM.HomieProperty, "47"},
+		{"buffer bottom", r.BufferTemperatureBottom.HomieProperty, "65"},
+		{"buffer top", r.BufferTemperatureTop.HomieProperty, "73"},
+		{"feed screw", r.MotorCurrentFeedScrew.HomieProperty, "0.7"},
+		{"room discharge", r.MotorCurrentRoomDischarge.HomieProperty, "0.6"},
+		{"ash discharge", r.MotorCurrentAshDischarge.HomieProperty, "0"},
+		{"O2 set", r.O2Set.HomieProperty, "8.9"},
+	} {
+		if got := tc.property.GetValue().Value; got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+
+	if err := parseStatusRecord(strings.Fields(recordedPM)[:32], r); err == nil {
+		t.Error("short record accepted")
 	}
 }
