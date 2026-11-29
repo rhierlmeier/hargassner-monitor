@@ -77,15 +77,13 @@ type StatusRecord struct {
 	BoilerTemperature1         StatusField[int]
 	FeedRate                   StatusField[int]
 	BoilerSetTemperature       StatusField[int]
-	CurrentUnderpressure       StatusField[float64]
-	AverageUnderpressure       StatusField[float64]
-	SetUnderpressure           StatusField[float64]
 	BoilerTemperature2SM       StatusField[float64]
-	HK1FR25                    StatusField[float64]
-	HK2FR25                    StatusField[float64]
+	BufferTemperatureBottom    StatusField[int]
+	BufferTemperatureTop       StatusField[int]
 	MotorCurrentFeedScrew      StatusField[float64]
-	MotorCurrentAshDischarge   StatusField[float64]
 	MotorCurrentRoomDischarge  StatusField[float64]
+	MotorCurrentAshDischarge   StatusField[float64]
+	O2Set                      StatusField[float64]
 }
 
 type StoerungRecord struct {
@@ -171,15 +169,13 @@ func newEmptyStatusRecord() *StatusRecord {
 		BoilerTemperature1:         StatusField[int]{Id: "boiler1Temperatur", Name: MultiLanguageString{EN: "Boiler Temperature 1", DE: "Boilertemperatur 1"}, Unit: "°C"},
 		FeedRate:                   StatusField[int]{Id: "foerderMenge", Name: MultiLanguageString{EN: "Feed Rate", DE: "Fördermenge"}, Unit: "%"},
 		BoilerSetTemperature:       StatusField[int]{Id: "boiler1SollTemperatur", Name: MultiLanguageString{EN: "Boiler1 Set Temperature", DE: "Solltemperatur Boiler1"}, Unit: "°C"},
-		CurrentUnderpressure:       StatusField[float64]{Id: "unterdruckAktuell", Name: MultiLanguageString{EN: "Current Underpressure", DE: "Unterdruck aktuell"}, Unit: "Pa"},
-		AverageUnderpressure:       StatusField[float64]{Id: "unterdruckGemittelt", Name: MultiLanguageString{EN: "Average Underpressure", DE: "Unterdruck gemittelt"}, Unit: "Pa"},
-		SetUnderpressure:           StatusField[float64]{Id: "unterdruckSoll", Name: MultiLanguageString{EN: "Set Underpressure", DE: "Soll-Unterdruck"}, Unit: "Pa"},
 		BoilerTemperature2SM:       StatusField[float64]{Id: "BoilerTemperature2SM", Name: MultiLanguageString{EN: "Boiler Temperature 2", DE: "Boilertemperatur 2"}, Unit: "°C"},
-		HK1FR25:                    StatusField[float64]{Id: "HK1FR25", Name: MultiLanguageString{EN: "HK1 FR25", DE: "HK1 FR25"}, Unit: "°C"},
-		HK2FR25:                    StatusField[float64]{Id: "HK2FR25", Name: MultiLanguageString{EN: "HK2 FR25", DE: "HK2 FR25"}, Unit: "°C"},
+		BufferTemperatureBottom:    StatusField[int]{Id: "pufferTemperaturUnten", Name: MultiLanguageString{EN: "Buffer Temperature Bottom", DE: "Puffertemperatur unten"}, Unit: "°C"},
+		BufferTemperatureTop:       StatusField[int]{Id: "pufferTemperaturOben", Name: MultiLanguageString{EN: "Buffer Temperature Top", DE: "Puffertemperatur oben"}, Unit: "°C"},
 		MotorCurrentFeedScrew:      StatusField[float64]{Id: "stromEinschub", Name: MultiLanguageString{EN: "Motor Current Feed Screw", DE: "Strom Einschub"}, Unit: "A"},
 		MotorCurrentAshDischarge:   StatusField[float64]{Id: "stromAscheaustragung", Name: MultiLanguageString{EN: "Motor Current Ash Discharge", DE: "Strom Ascheaustragung"}, Unit: "A"},
 		MotorCurrentRoomDischarge:  StatusField[float64]{Id: "stromRaumaustragung", Name: MultiLanguageString{EN: "Motor Current Room Discharge", DE: "Strom Raumaustragung"}, Unit: "A"},
+		O2Set:                      StatusField[float64]{Id: "o2Soll", Name: MultiLanguageString{EN: "O2 Set Value", DE: "O2-Sollwert"}, Unit: "%"},
 	}
 
 }
@@ -256,7 +252,7 @@ func parseField[T any](fields []string, index int, field StatusField[T]) {
 }
 
 func parseStatusRecord(fields []string, record *StatusRecord) error {
-	if len(fields) < 32 {
+	if len(fields) < 48 {
 		return fmt.Errorf("not enough fields")
 	}
 
@@ -275,20 +271,21 @@ func parseStatusRecord(fields []string, record *StatusRecord) error {
 	parseField(fields, 13, record.BoilerTemperature1)
 	parseField(fields, 14, record.FeedRate)
 	parseField(fields, 15, record.BoilerSetTemperature)
-	parseField(fields, 16, record.CurrentUnderpressure)
-	parseField(fields, 17, record.AverageUnderpressure)
-	parseField(fields, 18, record.SetUnderpressure)
-	// Field 19 to 23 are for Heizkreis 3 and 4
-	parseField(fields, 23, record.BoilerTemperature2SM)
-	parseField(fields, 24, record.HK1FR25)
-	parseField(fields, 25, record.HK2FR25)
-
-	// Field 26 and 27 for Heizkreis 3 and 4
-
-	// 28, 29, 30, 31 are not used
-	parseField(fields, 29, record.MotorCurrentFeedScrew)
-	parseField(fields, 30, record.MotorCurrentAshDischarge)
-	parseField(fields, 31, record.MotorCurrentRoomDischarge)
+	// The mapping from here on was derived from a 26 h raw recording on
+	// SMS V5.0i firmware (see issue #69). Fields 16 to 18 (underpressure)
+	// and 25 (HK2 FR25) only carried constants (0 or 140 = no sensor) and
+	// are not published.
+	parseField(fields, 24, record.BoilerTemperature2SM)
+	// Assumed buffer sensors; confirm against the controller display.
+	parseField(fields, 41, record.BufferTemperatureBottom)
+	parseField(fields, 42, record.BufferTemperatureTop)
+	// Field 44 runs with the feed screw, 45 as well and alone at the start of
+	// ash removal, 46 only while the grate is cleaned.
+	parseField(fields, 44, record.MotorCurrentFeedScrew)
+	parseField(fields, 45, record.MotorCurrentRoomDischarge)
+	parseField(fields, 46, record.MotorCurrentAshDischarge)
+	// Assumed O2 set value (8 to 9.7 %); confirm against the display.
+	parseField(fields, 47, record.O2Set)
 
 	return nil
 }
@@ -309,15 +306,13 @@ func registerStatusRecord(r *StatusRecord) {
 	registerStatusField(&r.BoilerTemperature1, nodeProcessWerte, "prozesswerte")
 	registerStatusField(&r.FeedRate, nodeProcessWerte, "prozesswerte")
 	registerStatusField(&r.BoilerSetTemperature, nodeProcessWerte, "prozesswerte")
-	registerStatusField(&r.CurrentUnderpressure, nodeProcessWerte, "prozesswerte")
-	registerStatusField(&r.AverageUnderpressure, nodeProcessWerte, "prozesswerte")
-	registerStatusField(&r.SetUnderpressure, nodeProcessWerte, "prozesswerte")
 	registerStatusField(&r.BoilerTemperature2SM, nodeProcessWerte, "prozesswerte")
-	registerStatusField(&r.HK1FR25, nodeHeizkreis1, "heizkreis1")
-	registerStatusField(&r.HK2FR25, nodeHeizkreis2, "heizkreis2")
+	registerStatusField(&r.BufferTemperatureBottom, nodeProcessWerte, "prozesswerte")
+	registerStatusField(&r.BufferTemperatureTop, nodeProcessWerte, "prozesswerte")
 	registerStatusField(&r.MotorCurrentFeedScrew, nodeProcessWerte, "prozesswerte")
 	registerStatusField(&r.MotorCurrentAshDischarge, nodeProcessWerte, "prozesswerte")
 	registerStatusField(&r.MotorCurrentRoomDischarge, nodeProcessWerte, "prozesswerte")
+	registerStatusField(&r.O2Set, nodeProcessWerte, "prozesswerte")
 }
 
 func getEnv(name string, defaultValue string) string {
@@ -379,6 +374,9 @@ func onConnected(client mqtt.Client) {
 	// retain flag, so only publishAllHomieAttributes stores it on the broker.
 	homieDevice.SetState(homie.StateReady)
 	publishAllHomieAttributes()
+	for _, topic := range retiredHomieTopics() {
+		mqttClient.Publish(topic, 0, true, "")
+	}
 	publishHADiscovery()
 }
 

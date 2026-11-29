@@ -233,7 +233,38 @@ func haDiscoveryMessages(selected map[string]bool, prefix, language string) (map
 		}
 		messages[e.configTopic(prefix)] = payload
 	}
+	// An empty retained config removes the entity from Home Assistant.
+	for _, key := range retiredProperties {
+		node, property, _ := strings.Cut(key, "/")
+		e := haEntity{Node: node, Property: property, DataType: homie.TypeFloat}
+		messages[e.configTopic(prefix)] = ""
+	}
 	return messages, nil
+}
+
+// retiredProperties were published by earlier versions but mapped to fields
+// of the pm record that only carry constants on the controllers seen so far
+// (see issue #69). Their retained topics are cleared on connect, so neither
+// Home Assistant nor other subscribers keep showing stale values.
+var retiredProperties = []string{
+	"prozesswerte/unterdruckAktuell",
+	"prozesswerte/unterdruckGemittelt",
+	"prozesswerte/unterdruckSoll",
+	"heizkreis1/HK1FR25",
+	"heizkreis2/HK2FR25",
+}
+
+// retiredHomieTopics returns the retained Homie topics of retiredProperties:
+// the value and the property attributes.
+func retiredHomieTopics() []string {
+	var topics []string
+	for _, key := range retiredProperties {
+		base := "homie/" + homieDeviceID + "/" + key
+		for _, suffix := range []string{"", "/$name", "/$datatype", "/$unit", "/$format", "/$settable", "/$retained"} {
+			topics = append(topics, base+suffix)
+		}
+	}
+	return topics
 }
 
 // HA discovery settings, set in main.
